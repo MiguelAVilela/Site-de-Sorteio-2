@@ -383,3 +383,32 @@ hr {
         width: 100%;
     }
 }
+.super-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.btn-danger {
+    width: auto;
+    padding: 7px 12px;
+    font-size: 0.8rem;
+    background: #5a1829;
+    color: #ffd6e0;
+    border: 1px solid rgba(255, 122, 150, 0.45);
+}
+
+.btn-danger:hover {
+    background: #87203a;
+    color: #ffffff;
+}
+
+@media (max-width: 480px) {
+    .super-actions {
+        width: 100%;
+    }
+
+    .super-actions button {
+        flex: 1;
+    }
+}
