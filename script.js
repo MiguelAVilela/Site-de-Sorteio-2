@@ -1,12 +1,14 @@
 // ==========================================
-// CONFIGURAÇÃO DO ADMINISTRADOR
-// Senha mestre opcional (mantém compatibilidade com o sorteio padrão)
+// CONFIGURAÇÃO DOS ADMINISTRADORES
+// Altere as senhas abaixo para as que desejar
 // ==========================================
+const SUPER_ADMIN_PASSWORD = "superadmin123";
 const ADMIN_PASSWORD = "admin123";
 
 // Elementos da interface
 const loginSection = document.getElementById("login-section");
 const adminSection = document.getElementById("admin-section");
+const superAdminSection = document.getElementById("super-admin-section");
 const resultSection = document.getElementById("result-section");
 
 const loginPasswordInput = document.getElementById("login-password");
@@ -22,6 +24,10 @@ const drawResultsDiv = document.getElementById("draw-results");
 const resultsList = document.getElementById("results-list");
 const btnReset = document.getElementById("btn-reset");
 const btnLogoutAdmin = document.getElementById("btn-logout-admin");
+
+const superAdminList = document.getElementById("super-admin-list");
+const superAdminEmpty = document.getElementById("super-admin-empty");
+const btnLogoutSuper = document.getElementById("btn-logout-super");
 
 const greetingText = document.getElementById("greeting-text");
 const drawnNameEl = document.getElementById("drawn-name");
@@ -51,6 +57,8 @@ function saveAllRaffles(store) {
     localStorage.setItem(MULTI_STORAGE_KEY, JSON.stringify(store));
     if (store[ADMIN_PASSWORD.toUpperCase()]) {
         localStorage.setItem(LEGACY_STORAGE_KEY, JSON.stringify(store[ADMIN_PASSWORD.toUpperCase()]));
+    } else {
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
     }
 }
 
@@ -109,6 +117,7 @@ function generatePassword(length = 6) {
 function showSection(section) {
     loginSection.classList.add("hidden");
     adminSection.classList.add("hidden");
+    superAdminSection.classList.add("hidden");
     resultSection.classList.add("hidden");
     section.classList.remove("hidden");
 }
@@ -129,6 +138,58 @@ function openAdminPanel(adminKey, isNewlyCreated = false) {
     loadSavedDraw();
 }
 
+function openSuperAdminPanel() {
+    activeAdminKey = null;
+    renderSuperAdminList();
+    showSection(superAdminSection);
+}
+
+function renderSuperAdminList() {
+    const store = loadAllRaffles();
+    const keys = Object.keys(store);
+    superAdminList.innerHTML = "";
+
+    if (!keys.length) {
+        superAdminEmpty.classList.remove("hidden");
+        return;
+    }
+
+    superAdminEmpty.classList.add("hidden");
+
+    keys.forEach((adminKey) => {
+        const drawMap = store[adminKey] || {};
+        const count = Object.keys(drawMap).length;
+
+        const div = document.createElement("div");
+        div.className = "result-item";
+        div.innerHTML = `
+            <div class="result-info">
+                <strong>${adminKey}</strong>
+                <span>${count} participante${count === 1 ? "" : "s"}</span>
+            </div>
+            <div class="super-actions">
+                <button type="button" class="btn-copy btn-open-draw">Abrir</button>
+                <button type="button" class="btn-danger btn-delete-draw">Excluir</button>
+            </div>
+        `;
+
+        div.querySelector(".btn-open-draw").addEventListener("click", () => {
+            openAdminPanel(adminKey, false);
+        });
+
+        div.querySelector(".btn-delete-draw").addEventListener("click", () => {
+            if (confirm(`Tem certeza que deseja excluir permanentemente o sorteio "${adminKey}"?`)) {
+                const updatedStore = loadAllRaffles();
+                delete updatedStore[adminKey];
+                saveAllRaffles(updatedStore);
+                renderSuperAdminList();
+            }
+        });
+
+        superAdminList.appendChild(div);
+    });
+}
+
 // ==========================================
 // CRIAR NOVO SORTEIO (NOVA SENHA DE ADMIN)
 // ==========================================
@@ -137,7 +198,11 @@ btnNewDraw.addEventListener("click", () => {
     const store = loadAllRaffles();
 
     let newAdminPwd = generateAdminPassword(8);
-    while (store[newAdminPwd] || newAdminPwd === ADMIN_PASSWORD.toUpperCase()) {
+    while (
+        store[newAdminPwd] ||
+        newAdminPwd === ADMIN_PASSWORD.toUpperCase() ||
+        newAdminPwd === SUPER_ADMIN_PASSWORD.toUpperCase()
+    ) {
         newAdminPwd = generateAdminPassword(8);
     }
 
@@ -147,7 +212,7 @@ btnNewDraw.addEventListener("click", () => {
 });
 
 // ==========================================
-// EVENTO DE LOGIN (ADMIN OU PARTICIPANTE)
+// EVENTO DE LOGIN (SUPER ADMIN, ADMIN OU PARTICIPANTE)
 // ==========================================
 btnLogin.addEventListener("click", handleLogin);
 loginPasswordInput.addEventListener("keypress", (e) => {
@@ -163,16 +228,22 @@ function handleLogin() {
         return;
     }
 
+    // 1. Verifica senha do Administrador Geral
+    if (input === SUPER_ADMIN_PASSWORD) {
+        openSuperAdminPanel();
+        return;
+    }
+
     const store = loadAllRaffles();
     const upperInput = input.toUpperCase();
 
-    // 1. Verifica senha mestre ou qualquer senha de administrador criada
+    // 2. Verifica senha mestre ou qualquer senha de administrador criada
     if (input === ADMIN_PASSWORD || Object.prototype.hasOwnProperty.call(store, upperInput)) {
         openAdminPanel(input === ADMIN_PASSWORD ? ADMIN_PASSWORD : upperInput, false);
         return;
     }
 
-    // 2. Verifica token criptografado na URL (#...)
+    // 3. Verifica token criptografado na URL (#...)
     const hashToken = window.location.hash.substring(1);
     if (hashToken) {
         const decoded = decodeToken(hashToken, upperInput);
@@ -182,7 +253,7 @@ function handleLogin() {
         }
     }
 
-    // 3. Fallback local: procura a senha do participante em qualquer sorteio salvo
+    // 4. Fallback local: procura a senha do participante em qualquer sorteio salvo
     for (const drawMap of Object.values(store)) {
         if (drawMap && drawMap[upperInput]) {
             const data = drawMap[upperInput];
@@ -241,7 +312,12 @@ btnDraw.addEventListener("click", () => {
 
     uniqueNames.forEach((giver, i) => {
         let pwd = generatePassword(6);
-        while (usedPasswords.has(pwd) || drawMap[pwd] || pwd === ADMIN_PASSWORD.toUpperCase()) {
+        while (
+            usedPasswords.has(pwd) ||
+            drawMap[pwd] ||
+            pwd === ADMIN_PASSWORD.toUpperCase() ||
+            pwd === SUPER_ADMIN_PASSWORD.toUpperCase()
+        ) {
             pwd = generatePassword(6);
         }
         usedPasswords.add(pwd);
@@ -322,6 +398,12 @@ btnReset.addEventListener("click", () => {
 });
 
 btnLogoutAdmin.addEventListener("click", () => {
+    activeAdminKey = null;
+    loginPasswordInput.value = "";
+    showSection(loginSection);
+});
+
+btnLogoutSuper.addEventListener("click", () => {
     activeAdminKey = null;
     loginPasswordInput.value = "";
     showSection(loginSection);
